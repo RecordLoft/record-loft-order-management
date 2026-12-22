@@ -21,7 +21,6 @@
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "prepare": "husky",
-    "backfill:descriptions": "tsx scripts/backfill-product-descriptions.ts",
     "worker": "tsx webhooks/worker.server.ts",
     "worker:build": "esbuild webhooks/worker.server.ts --bundle --platform=node --format=esm --outfile=dist/worker.js --packages=external"
   },

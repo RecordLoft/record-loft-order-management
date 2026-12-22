@@ -757,24 +757,24 @@ export type DescriptionSyncResult =
   | { outcome: "skipped" }
   | { outcome: "error"; message: string; code?: string };
 
-export type ProductSyncPlan =
-  | {
-      ok: true;
-      product: FetchedProduct;
-      /** Null when the description is already current. */
-      nextDescription: string | null;
-      /** Null when the handle is already current. */
-      nextHandle: string | null;
-    }
-  | { ok: false; code: string; message: string };
-
-/** Read a product and work out what a sync would change. Writes nothing. */
-export async function planProductSync(
+/**
+ * Fetch all metafields, then rebuild descriptionHtml and the URL handle
+ * (from the eBay title, else the product title), writing one productUpdate
+ * only when something changed. Handle changes leave a redirect from the old URL.
+ */
+export async function syncProductDescription(
   graphql: GraphqlRequest,
   productGid: string,
-): Promise<ProductSyncPlan> {
+  options?: { dryRun?: boolean },
+): Promise<DescriptionSyncResult> {
   const fetched = await fetchProductWithAllMetafields(graphql, productGid);
-  if (!fetched.ok) return fetched;
+  if (!fetched.ok) {
+    return {
+      outcome: "error",
+      code: fetched.code,
+      message: fetched.message,
+    };
+  }
   const productData = fetched.product;
 
   const selectedFields = selectedMetafieldsFromAll(productData.metafields);
@@ -800,7 +800,7 @@ export async function planProductSync(
     );
     if (!resolution.ok) {
       return {
-        ok: false,
+        outcome: "error",
         code: "graphql_errors",
         message: resolution.message,
       };
@@ -810,24 +810,6 @@ export async function planProductSync(
     }
   }
 
-  return { ok: true, product: productData, nextDescription, nextHandle };
-}
-
-/**
- * Fetch all metafields, then rebuild descriptionHtml and the URL handle
- * (from the eBay title, else the product title), writing one productUpdate
- * only when something changed. Handle changes leave a redirect from the old URL.
- */
-export async function syncProductDescription(
-  graphql: GraphqlRequest,
-  productGid: string,
-  options?: { dryRun?: boolean },
-): Promise<DescriptionSyncResult> {
-  const plan = await planProductSync(graphql, productGid);
-  if (!plan.ok) {
-    return { outcome: "error", code: plan.code, message: plan.message };
-  }
-  const { product: productData, nextDescription, nextHandle } = plan;
 
   if (nextDescription === null && nextHandle === null) {
     return { outcome: "skipped" };

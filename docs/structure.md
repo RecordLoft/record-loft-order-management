@@ -12,7 +12,6 @@ app/                    React Router app (Netlify)
   order-import-pending.server.ts
   webhook-retry-publish.server.ts
 webhooks/               Cloud Run worker, queue, handlers
-scripts/                One-off scripts run by hand (see backfill-descriptions.md)
 tests/                  Vitest suite (`tests/**/*.test.ts`)
 vitest.config.ts        Node environment; excludes extensions
 docs/                   Architecture and deploy (keep in sync with code)
@@ -79,7 +78,6 @@ Shopify webhook JSON fixtures live in `tests/fixtures/` and are used by the hand
 | `parse-pubsub.test.ts` | Pub/Sub envelope, topics, ack-drop context |
 | `queue.test.ts` | Coalesce, claim/lease, enqueue (no steal of live processing), DLQ, retries |
 | `product-description.test.ts` | Record details block (`#record-loft-details`, legacy hidden block replaced), metafield sync, URL handle from eBay title (fallback, suffixes, redirect, skip), redirect flattening (repoint, shadow delete, pagination, missing scope) |
-| `product-backfill.test.ts` | Description backfill script: dry run, paging, rerun, read-back stop, held URL changes, rate limit |
 | `orders-create.handler.test.ts` | Order import, Record Planet fulfillment, Shopify create fixture |
 | `shopify-fulfillment.test.ts` | Fulfillment-order paging and `REPORT_PROGRESS` |
 | `orders-lifecycle.handler.test.ts` | Cancel / refund / fulfill persist, pending import apply, Shopify fixtures |
