@@ -9,7 +9,7 @@ import type { GraphqlRequest } from "../webhooks/product-description.server";
 import { runProductBackfill, withRateLimit } from "./product-backfill.server";
 
 const USAGE =
-  "Usage: yarn backfill:descriptions --shop <name>.myshopify.com [--product <id>] [--limit <n>] [--allow-url-changes] [--write]";
+  "Usage: yarn backfill:descriptions --shop <name>.myshopify.com [--product <id>] [--limit <n>] [--all-statuses] [--allow-url-changes] [--write]";
 
 /** Offline tokens expire, so load the session again during long runs. */
 const SESSION_REFRESH_MS = 5 * 60_000;
@@ -35,6 +35,7 @@ function readOptions() {
       shop: { type: "string" },
       product: { type: "string" },
       limit: { type: "string" },
+      "all-statuses": { type: "boolean", default: false },
       "allow-url-changes": { type: "boolean", default: false },
       write: { type: "boolean", default: false },
     },
@@ -53,6 +54,7 @@ function readOptions() {
     shop: values.shop,
     productGid: productId ? `gid://shopify/Product/${productId}` : undefined,
     limit: values.limit ? Number(values.limit) : undefined,
+    allStatuses: values["all-statuses"],
     allowUrlChanges: values["allow-url-changes"],
     write: values.write,
   };

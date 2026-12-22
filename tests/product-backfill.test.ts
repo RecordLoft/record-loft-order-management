@@ -9,6 +9,8 @@ type FakeProduct = {
   title: string;
   handle: string;
   descriptionHtml: string;
+  /** Defaults to active. */
+  status?: string;
 };
 
 const gid = (n: number) => `gid://shopify/Product/${n}`;
@@ -34,7 +36,11 @@ function fakeShop(
   const graphql = vi.fn<GraphqlRequest>(async (query, options) => {
     const variables = options?.variables ?? {};
     if (query.includes("BackfillProducts")) {
-      const ids = Object.keys(products);
+      const ids = Object.keys(products).filter(
+        (id) =>
+          variables.filter !== "status:active" ||
+          (products[id].status ?? "active") === "active",
+      );
       const size = opts.pageSize ?? 100;
       const start = Number(variables.cursor ?? 0);
       const end = start + size;
@@ -149,6 +155,18 @@ describe("runProductBackfill", () => {
     });
     expect(allowed).toMatchObject({ changed: 1, stopped: null });
     expect(shop.products[gid(1)].handle).toBe("kind-of-blue");
+  });
+
+  it("covers only active products unless told to include every status", async () => {
+    const shop = fakeShop({
+      [gid(1)]: record(),
+      [gid(2)]: record({ status: "archived" }),
+      [gid(3)]: record({ status: "draft" }),
+    });
+    await runProductBackfill(shop.graphql, { write: true });
+    expect(shop.writes).toEqual([gid(1)]);
+    await runProductBackfill(shop.graphql, { write: true, allStatuses: true });
+    expect(shop.writes).toEqual([gid(1), gid(2), gid(3)]);
   });
 
   it("honors a single product and a limit", async () => {

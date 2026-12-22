@@ -5,8 +5,8 @@ import {
 } from "../webhooks/product-description.server";
 
 export const BACKFILL_PRODUCTS_QUERY = `#graphql
-  query BackfillProducts($cursor: String) {
-    products(first: 100, after: $cursor, query: "status:active", sortKey: ID) {
+  query BackfillProducts($cursor: String, $filter: String) {
+    products(first: 100, after: $cursor, query: $filter, sortKey: ID) {
       nodes {
         id
       }
@@ -25,8 +25,10 @@ const MAX_THROTTLE_RETRIES = 8;
 export type BackfillOptions = {
   /** False only reports what would change. */
   write: boolean;
-  /** One product instead of every active product. */
+  /** One product instead of the whole list. */
   productGid?: string;
+  /** Include draft, archived and unlisted products, not only active ones. */
+  allStatuses?: boolean;
   /** Stop after this many products changed (or would change). */
   limit?: number;
   /** Without this, products whose URL would change are listed and left alone. */
@@ -104,13 +106,14 @@ export function withRateLimit(
   };
 }
 
-async function* activeProductIds(
+async function* listProductIds(
   graphql: GraphqlRequest,
+  allStatuses: boolean,
 ): AsyncGenerator<string> {
   let cursor: string | null = null;
   do {
     const response = await graphql(BACKFILL_PRODUCTS_QUERY, {
-      variables: { cursor },
+      variables: { cursor, filter: allStatuses ? null : "status:active" },
     });
     const json = (await response.json()) as {
       data?: {
@@ -211,7 +214,7 @@ export async function runProductBackfill(
 
   const ids: AsyncIterable<string> | string[] = options.productGid
     ? [options.productGid]
-    : activeProductIds(graphql);
+    : listProductIds(graphql, options.allStatuses ?? false);
 
   for await (const id of ids) {
     summary.checked += 1;

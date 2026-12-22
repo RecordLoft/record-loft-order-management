@@ -1,6 +1,6 @@
 # Backfill product descriptions
 
-Products normally sync when they are created or updated. After a change to the description format, products nobody edits keep the old block. This script runs the same sync (`syncProductDescription`) over every **active** product. Sold, draft and archived products are left for their next edit.
+Products normally sync when they are created or updated. After a change to the description format, products nobody edits keep the old block. This script runs the same sync (`syncProductDescription`) over every **active** product, or over every product with `--all-statuses`.
 
 ## Before running
 
@@ -22,11 +22,24 @@ yarn backfill:descriptions --shop YOUR_SHOP.myshopify.com --product 1234567890 -
 # 3. A small batch
 yarn backfill:descriptions --shop YOUR_SHOP.myshopify.com --limit 20 --write
 
-# 4. Everything else
+# 4. The remaining active products
 yarn backfill:descriptions --shop YOUR_SHOP.myshopify.com --write
+
+# 5. Draft, archived and unlisted products too
+yarn backfill:descriptions --shop YOUR_SHOP.myshopify.com --all-statuses --write
 ```
 
 After step 2, Log Explorer should show one `webhook completed` line for the product and no `product synced` line from the worker.
+
+## Removing the old hidden block handling
+
+The worker (`LEGACY_HIDDEN_MARKER`) and the theme (`sections/product.liquid`) still recognize the older `display: none` block. Remove that only once this dry run reports 0 to update, 0 held and 0 failed:
+
+```sh
+yarn backfill:descriptions --shop YOUR_SHOP.myshopify.com --all-statuses
+```
+
+Held products may still have the old block. Review their URL changes, then run with `--allow-url-changes --write`. If the handling goes too early, the worker keeps an old block as if it were merchant text and adds a second one after it.
 
 ## What it does
 
