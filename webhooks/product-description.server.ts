@@ -1,8 +1,17 @@
 import { log } from "./log.server";
 
-const HIDDEN_MARKER = '<div style="display: none !important;">';
+/**
+ * Opens the record details block. The block is visible wherever the description
+ * is shown (Shop app, Shopify Collective partner stores). Our own theme looks
+ * for this id in sections/product.liquid and leaves the block out, so change
+ * both together.
+ */
+const DETAILS_MARKER = '<div id="record-loft-details">';
 
-/** Metafields to include in the hidden Shop-channel block (order preserved). */
+/** Block opener written before the id existed; still replaced on sync. */
+const LEGACY_HIDDEN_MARKER = '<div style="display: none !important;">';
+
+/** Metafields to include in the record details block (order preserved). */
 export const DESCRIPTION_METAFIELDS = [
   { namespace: "vinyl", key: "artist", label: "Artist" },
   { namespace: "shopify", key: "music-genre", label: "Genre" },
@@ -16,6 +25,8 @@ export const DESCRIPTION_METAFIELDS = [
   },
   { namespace: "vinyl", key: "condition", label: "Condition" },
   { namespace: "vinyl", key: "condition_notes", label: "Condition Notes" },
+  { namespace: "CDs", key: "cd_grade", label: "CD Grade" },
+  { namespace: "CDs", key: "inlay_condition", label: "Inlay Condition" },
 ] as const;
 
 export type DescriptionMetafieldKey =
@@ -241,11 +252,14 @@ export function selectedMetafieldsFromAll(
   return fields;
 }
 
-export function stripHiddenRecordBlock(descriptionHtml: string): string {
-  const html = descriptionHtml ?? "";
-  const index = html.indexOf(HIDDEN_MARKER);
-  if (index === -1) return html.trim();
-  return html.slice(0, index).trim();
+/** Drop the details block (current or legacy) and everything after it. */
+export function stripRecordDetailsBlock(descriptionHtml: string): string {
+  let html = descriptionHtml ?? "";
+  for (const marker of [DETAILS_MARKER, LEGACY_HIDDEN_MARKER]) {
+    const index = html.indexOf(marker);
+    if (index !== -1) html = html.slice(0, index);
+  }
+  return html.trim();
 }
 
 function recordDetailLines(fields: VinylMetafields): string[] {
@@ -260,25 +274,25 @@ function recordDetailLines(fields: VinylMetafields): string[] {
   return lines;
 }
 
-function buildHiddenRecordBlock(fields: VinylMetafields): string {
+function buildRecordDetailsBlock(fields: VinylMetafields): string {
   const lines = recordDetailLines(fields);
   if (lines.length === 0) return "";
-  return `${HIDDEN_MARKER}<strong>DETAILS:</strong><br />${lines.join("<br />")}</div>`;
+  return `${DETAILS_MARKER}<strong>DETAILS:</strong><br />${lines.join("<br />")}</div>`;
 }
 
-/** Visible on storefront themes; hidden block stays in HTML for Shop channel. */
+/** Merchant-written HTML followed by the generated record details block. */
 export function buildProductDescriptionHtml(
   currentDescriptionHtml: string,
   selectedFields: VinylMetafields,
 ): string | null {
-  const cleaned = stripHiddenRecordBlock(currentDescriptionHtml);
+  const cleaned = stripRecordDetailsBlock(currentDescriptionHtml);
 
-  const hiddenBlock = buildHiddenRecordBlock(selectedFields);
-  if (!hiddenBlock) {
+  const detailsBlock = buildRecordDetailsBlock(selectedFields);
+  if (!detailsBlock) {
     return cleaned === currentDescriptionHtml.trim() ? null : cleaned;
   }
 
-  const next = `${cleaned}${hiddenBlock}`;
+  const next = `${cleaned}${detailsBlock}`;
   return next === currentDescriptionHtml.trim() ? null : next;
 }
 

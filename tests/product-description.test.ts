@@ -8,7 +8,7 @@ import {
   MAX_HANDLE_LENGTH,
   parseMetafieldValue,
   selectedMetafieldsFromAll,
-  stripHiddenRecordBlock,
+  stripRecordDetailsBlock,
   syncProductDescription,
   type VinylMetafields,
 } from "../webhooks/product-description.server";
@@ -34,7 +34,7 @@ type GraphqlFn = (
 ) => Promise<Response>;
 
 describe("buildProductDescriptionHtml", () => {
-  it("skips when the hidden block is already current", () => {
+  it("skips when the details block is already current", () => {
     const first = buildProductDescriptionHtml("<p>Visible</p>", artistFields("Miles"));
     expect(first).not.toBeNull();
     expect(buildProductDescriptionHtml(first!, artistFields("Miles"))).toBeNull();
@@ -47,8 +47,46 @@ describe("buildProductDescriptionHtml", () => {
     expect(next).not.toContain("Miles");
   });
 
-  it("skips when there are no selected metafields and no hidden block", () => {
+  it("skips when there are no selected metafields and no details block", () => {
     expect(buildProductDescriptionHtml("<p>Visible</p>", emptyFields())).toBeNull();
+  });
+});
+
+describe("record details block markup", () => {
+  const legacy =
+    '<p>Visible</p><div style="display: none !important;"><strong>DETAILS:</strong><br />\u2022 Artist: Miles</div>';
+
+  it("is identified by id and is not hidden", () => {
+    // sections/product.liquid in record-loft-theme splits on this exact opener.
+    expect(buildProductDescriptionHtml("<p>Visible</p>", artistFields("Miles"))).toBe(
+      '<p>Visible</p><div id="record-loft-details"><strong>DETAILS:</strong><br />\u2022 Artist: Miles</div>',
+    );
+  });
+
+  it("includes CD grade and inlay condition only when set", () => {
+    const cd = buildProductDescriptionHtml(
+      "",
+      selectedMetafieldsFromAll([
+        { namespace: "CDs", key: "cd_grade", value: "NM" },
+        { namespace: "CDs", key: "inlay_condition", value: '["VG+"]' },
+      ]),
+    );
+    expect(cd).toContain("\u2022 CD Grade: NM<br />\u2022 Inlay Condition: VG+</div>");
+
+    const vinyl = buildProductDescriptionHtml("", artistFields("Miles"));
+    expect(vinyl).not.toContain("CD Grade");
+    expect(vinyl).not.toContain("Inlay Condition");
+  });
+
+  it("replaces the legacy hidden block instead of adding a second one", () => {
+    const next = buildProductDescriptionHtml(legacy, artistFields("Miles"));
+    expect(next).toBe(
+      buildProductDescriptionHtml("<p>Visible</p>", artistFields("Miles")),
+    );
+  });
+
+  it("removes the legacy hidden block when metafields are empty", () => {
+    expect(buildProductDescriptionHtml(legacy, emptyFields())).toBe("<p>Visible</p>");
   });
 });
 
@@ -101,11 +139,11 @@ describe("displayMetafieldValue", () => {
   });
 });
 
-describe("stripHiddenRecordBlock and selected metafields", () => {
-  it("strips the hidden Shop-channel block and keeps visible HTML", () => {
+describe("stripRecordDetailsBlock and selected metafields", () => {
+  it("strips the record details block and keeps visible HTML", () => {
     const html = buildProductDescriptionHtml("<p>Visible</p>", artistFields("Miles"));
-    expect(stripHiddenRecordBlock(html!)).toBe("<p>Visible</p>");
-    expect(stripHiddenRecordBlock("<p>Only visible</p>")).toBe("<p>Only visible</p>");
+    expect(stripRecordDetailsBlock(html!)).toBe("<p>Visible</p>");
+    expect(stripRecordDetailsBlock("<p>Only visible</p>")).toBe("<p>Only visible</p>");
   });
 
   it("maps DESCRIPTION_METAFIELDS from the full index", () => {
@@ -136,7 +174,7 @@ describe("stripHiddenRecordBlock and selected metafields", () => {
     expect(alreadyLabeled).not.toContain("45 RPM RPM");
   });
 
-  it("removes a stale hidden block when metafields are empty", () => {
+  it("removes a stale details block when metafields are empty", () => {
     const current = buildProductDescriptionHtml("<p>Visible</p>", artistFields("Miles"));
     expect(buildProductDescriptionHtml(current!, emptyFields())).toBe(
       "<p>Visible</p>",
@@ -430,7 +468,7 @@ describe("syncProductDescription handle updates", () => {
     ebayTitle?: string;
     /** Null = not published to the Online Store. Omitted = published. */
     onlineStoreUrl?: string | null;
-    /** Drop the hidden record block so the description needs rebuilding. */
+    /** Drop the record details block so the description needs rebuilding. */
     staleDescription?: boolean;
   }) {
     const nodes = [{ namespace: "vinyl", key: "artist", value: "Miles" }];
