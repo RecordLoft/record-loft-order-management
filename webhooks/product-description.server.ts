@@ -25,8 +25,8 @@ export const DESCRIPTION_METAFIELDS = [
   },
   { namespace: "vinyl", key: "condition", label: "Condition" },
   { namespace: "vinyl", key: "condition_notes", label: "Condition Notes" },
-  { namespace: "CDs", key: "cd_grade", label: "CD Grade" },
-  { namespace: "CDs", key: "inlay_condition", label: "Inlay Condition" },
+  { namespace: "CDS", key: "cd_grade", label: "CD Grade" },
+  { namespace: "CDS", key: "inlay_condition", label: "Inlay Condition" },
 ] as const;
 
 export type DescriptionMetafieldKey =
