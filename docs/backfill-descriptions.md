@@ -1,0 +1,39 @@
+# Backfill product descriptions
+
+Products normally sync when they are created or updated. After a change to the description format, products nobody edits keep the old block. This script runs the same sync (`syncProductDescription`) over every **active** product. Sold, draft and archived products are left for their next edit.
+
+## Before running
+
+1. The matching `record-loft-theme` change is live, and this repo's worker is deployed. An older worker does not know the new block and would add a second one.
+2. A local `.env` has the production `DATABASE_URL`, `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, `SCOPES` and `SHOPIFY_APP_URL` (same values as Cloud Run). The Shopify token comes from the offline session in Postgres. Never commit `.env`.
+3. `yarn install` and `yarn prisma generate` have been run.
+
+## Steps
+
+Nothing is written without `--write`.
+
+```sh
+# 1. List what would change
+yarn backfill:descriptions --shop YOUR_SHOP.myshopify.com
+
+# 2. One product, then check the storefront, Shop app and admin
+yarn backfill:descriptions --shop YOUR_SHOP.myshopify.com --product 1234567890 --write
+
+# 3. A small batch
+yarn backfill:descriptions --shop YOUR_SHOP.myshopify.com --limit 20 --write
+
+# 4. Everything else
+yarn backfill:descriptions --shop YOUR_SHOP.myshopify.com --write
+```
+
+After step 2, Log Explorer should show one `webhook completed` line for the product and no `product synced` line from the worker.
+
+## What it does
+
+- **Safe to rerun.** Products that are already current are skipped, so a stopped run can be started again.
+- **Reads each product back after saving**, and stops if it still looks out of date. The worker skips the echoed `products/update` only when the stored HTML matches exactly; if Shopify rewrote it, the worker would keep rewriting the product.
+- **Holds URL changes.** The sync also keeps handles matched to the eBay title. Products whose URL would change are listed and left alone, unless you pass `--allow-url-changes`.
+- **Leaves room for live webhooks.** One product at a time, pausing while less than half of Shopify's rate limit is left. Throttled requests are retried.
+- **Stops after five failures in a row**, and lists every failure at the end.
+
+Products that Shopify Collective partners already imported do not pick up the new description. Only cost price and inventory sync continuously.
