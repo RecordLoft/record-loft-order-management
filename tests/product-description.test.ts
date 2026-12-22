@@ -78,6 +78,38 @@ describe("record details block markup", () => {
     expect(vinyl).not.toContain("Inlay Condition");
   });
 
+  it("treats a reformatted copy of the current block as current", () => {
+    const fields = { ...artistFields("Miles & Friends"), format: "12\"" };
+    const written = buildProductDescriptionHtml("<p>Visible</p>", fields)!;
+    expect(written).toContain("Miles &amp; Friends");
+    const reformatted = written
+      .replaceAll("<br />", "<br>")
+      .replace("<strong>", "\n<strong>");
+    expect(reformatted).not.toBe(written);
+    expect(buildProductDescriptionHtml(reformatted, fields)).toBeNull();
+    expect(
+      buildProductDescriptionHtml(reformatted.replace("&amp;", "&"), fields),
+    ).toBeNull();
+    expect(
+      buildProductDescriptionHtml(reformatted, artistFields("Coltrane")),
+    ).toContain("Coltrane");
+  });
+
+  it("replaces a reformatted legacy block", () => {
+    const reformatted = legacy
+      .replaceAll("<br />", "<br>")
+      .replace("<strong>", "\n<strong>");
+    expect(buildProductDescriptionHtml(reformatted, artistFields("Miles"))).toBe(
+      buildProductDescriptionHtml("<p>Visible</p>", artistFields("Miles")),
+    );
+  });
+
+  it("escapes HTML in metafield values", () => {
+    expect(
+      buildProductDescriptionHtml("", artistFields("<b>Miles</b>")),
+    ).toContain("&lt;b&gt;Miles&lt;/b&gt;");
+  });
+
   it("replaces the legacy hidden block instead of adding a second one", () => {
     const next = buildProductDescriptionHtml(legacy, artistFields("Miles"));
     expect(next).toBe(

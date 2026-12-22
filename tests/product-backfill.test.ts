@@ -133,10 +133,22 @@ describe("runProductBackfill", () => {
     expect(shop.writes).toEqual([gid(1), gid(2), gid(3)]);
   });
 
+  it("accepts Shopify reformatting the saved HTML", async () => {
+    const shop = fakeShop(
+      { [gid(1)]: record(), [gid(2)]: record() },
+      {
+        store: (html) =>
+          html.replaceAll("<br />", "<br>").replace("<strong>", "\n<strong>"),
+      },
+    );
+    const summary = await runProductBackfill(shop.graphql, { write: true });
+    expect(summary).toMatchObject({ changed: 2, stopped: null });
+  });
+
   it("stops after the first product Shopify stores differently", async () => {
     const shop = fakeShop(
       { [gid(1)]: record(), [gid(2)]: record() },
-      { store: (html) => html.replaceAll("<br />", "<br>") },
+      { store: (html) => html.replace(' id="record-loft-details"', "") },
     );
     const summary = await runProductBackfill(shop.graphql, { write: true });
     expect(summary.stopped).toContain("out of date after saving");

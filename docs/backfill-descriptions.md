@@ -44,7 +44,7 @@ Held products may still have the old block. Review their URL changes, then run w
 ## What it does
 
 - **Safe to rerun.** Products that are already current are skipped, so a stopped run can be started again.
-- **Reads each product back after saving**, and stops if it still looks out of date. The worker skips the echoed `products/update` only when the stored HTML matches exactly; if Shopify rewrote it, the worker would keep rewriting the product.
+- **Reads each product back after saving**, and stops if it still looks out of date. The worker skips the echoed `products/update` only when the stored HTML matches (ignoring formatting such as `<br>` or `<br />`); if Shopify changed anything else, the worker would keep rewriting the product.
 - **Holds URL changes.** The sync also keeps handles matched to the eBay title. Products whose URL would change are listed and left alone, unless you pass `--allow-url-changes`.
 - **Leaves room for live webhooks.** One product at a time, pausing while less than half of Shopify's rate limit is left. Throttled requests are retried.
 - **Stops after five failures in a row**, and lists every failure at the end.
