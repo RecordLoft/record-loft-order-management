@@ -67,8 +67,8 @@ describe("record details block markup", () => {
     const cd = buildProductDescriptionHtml(
       "",
       selectedMetafieldsFromAll([
-        { namespace: "CDs", key: "cd_grade", value: "NM" },
-        { namespace: "CDs", key: "inlay_condition", value: '["VG+"]' },
+        { namespace: "CDS", key: "cd_grade", value: "NM" },
+        { namespace: "CDS", key: "inlay_condition", value: '["VG+"]' },
       ]),
     );
     expect(cd).toContain("\u2022 CD Grade: NM<br />\u2022 Inlay Condition: VG+</div>");
