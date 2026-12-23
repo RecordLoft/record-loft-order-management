@@ -293,9 +293,16 @@ function webhookWorkWriteData(input: WebhookWorkInput) {
   };
 }
 
+/** Tries to save the row before giving up to a Pub/Sub retry. */
+const ENQUEUE_ATTEMPTS = 3;
+
 /**
  * Persist work for Cloud Run coalesce / admin retry. Successes are deleted;
  * failures stay in this table.
+ *
+ * Another instance can finish the same resource and delete the row at any point
+ * in here. Its handler may have read the product or order before this event, so
+ * save the row again and let this delivery run too.
  */
 export async function enqueueWebhookWork(input: WebhookWorkInput) {
   const resourceId = resourceIdBigInt(input);
@@ -306,54 +313,56 @@ export async function enqueueWebhookWork(input: WebhookWorkInput) {
   };
   const fields = webhookWorkWriteData(input);
 
-  try {
-    await prisma.webhookFailure.upsert({
-      where: { shop_handler_resourceId: unique },
-      create: {
-        shop: input.shop,
-        handler: input.handler,
-        resourceId,
-        ...fields,
+  for (let attempt = 1; attempt <= ENQUEUE_ATTEMPTS; attempt += 1) {
+    try {
+      await prisma.webhookFailure.upsert({
+        where: { shop_handler_resourceId: unique },
+        create: {
+          shop: input.shop,
+          handler: input.handler,
+          resourceId,
+          ...fields,
+        },
+        update: {
+          topic: fields.topic,
+          resourceGid: fields.resourceGid ?? undefined,
+          webhookId: fields.webhookId ?? undefined,
+          payload: fields.payload,
+        },
+      });
+    } catch (error) {
+      // Concurrent webhooks for the same product race the unique key. The row
+      // exists now, so the next upsert updates it.
+      if (isPrismaErrorCode(error, "P2002") && attempt < ENQUEUE_ATTEMPTS) {
+        continue;
+      }
+      throw error;
+    }
+
+    // A new Shopify event on a DLQ row gets a full retry cycle, same as Redrive.
+    await prisma.webhookFailure.updateMany({
+      where: {
+        shop: unique.shop,
+        handler: unique.handler,
+        resourceId: unique.resourceId,
+        status: WebhookFailureStatus.failed,
       },
-      update: {
-        topic: fields.topic,
-        resourceGid: fields.resourceGid ?? undefined,
-        webhookId: fields.webhookId ?? undefined,
-        payload: fields.payload,
-      },
-    });
-  } catch (error) {
-    // Concurrent webhooks for the same product race the unique key.
-    if (!isPrismaErrorCode(error, "P2002")) throw error;
-    await prisma.webhookFailure.update({
-      where: { shop_handler_resourceId: unique },
       data: {
-        topic: fields.topic,
-        resourceGid: fields.resourceGid ?? undefined,
-        webhookId: fields.webhookId ?? undefined,
-        payload: fields.payload,
+        status: WebhookFailureStatus.pending,
+        attempts: 0,
+        completedAt: null,
       },
     });
+
+    const row = await prisma.webhookFailure.findUnique({
+      where: { shop_handler_resourceId: unique },
+    });
+    if (row) return row;
   }
 
-  // A new Shopify event on a DLQ row gets a full retry cycle, same as Redrive.
-  await prisma.webhookFailure.updateMany({
-    where: {
-      shop: unique.shop,
-      handler: unique.handler,
-      resourceId: unique.resourceId,
-      status: WebhookFailureStatus.failed,
-    },
-    data: {
-      status: WebhookFailureStatus.pending,
-      attempts: 0,
-      completedAt: null,
-    },
-  });
-
-  return prisma.webhookFailure.findUniqueOrThrow({
-    where: { shop_handler_resourceId: unique },
-  });
+  throw new Error(
+    `Webhook row was deleted by another instance ${ENQUEUE_ATTEMPTS} times while saving`,
+  );
 }
 
 /** Never throw to the webhook HTTP handler — Shopify 500s retry and amplify load. */
