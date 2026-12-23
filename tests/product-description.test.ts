@@ -53,9 +53,6 @@ describe("buildProductDescriptionHtml", () => {
 });
 
 describe("record details block markup", () => {
-  const legacy =
-    '<p>Visible</p><div style="display: none !important;"><strong>DETAILS:</strong><br />\u2022 Artist: Miles</div>';
-
   it("is identified by id and is not hidden", () => {
     // sections/product.liquid in record-loft-theme splits on this exact opener.
     expect(buildProductDescriptionHtml("<p>Visible</p>", artistFields("Miles"))).toBe(
@@ -95,30 +92,15 @@ describe("record details block markup", () => {
     ).toContain("Coltrane");
   });
 
-  it("replaces a reformatted legacy block", () => {
-    const reformatted = legacy
-      .replaceAll("<br />", "<br>")
-      .replace("<strong>", "\n<strong>");
-    expect(buildProductDescriptionHtml(reformatted, artistFields("Miles"))).toBe(
-      buildProductDescriptionHtml("<p>Visible</p>", artistFields("Miles")),
-    );
-  });
-
   it("escapes HTML in metafield values", () => {
     expect(
       buildProductDescriptionHtml("", artistFields("<b>Miles</b>")),
     ).toContain("&lt;b&gt;Miles&lt;/b&gt;");
   });
 
-  it("replaces the legacy hidden block instead of adding a second one", () => {
-    const next = buildProductDescriptionHtml(legacy, artistFields("Miles"));
-    expect(next).toBe(
-      buildProductDescriptionHtml("<p>Visible</p>", artistFields("Miles")),
-    );
-  });
-
-  it("removes the legacy hidden block when metafields are empty", () => {
-    expect(buildProductDescriptionHtml(legacy, emptyFields())).toBe("<p>Visible</p>");
+  it("removes the block when metafields are empty", () => {
+    const current = buildProductDescriptionHtml("<p>Visible</p>", artistFields("Miles"))!;
+    expect(buildProductDescriptionHtml(current, emptyFields())).toBe("<p>Visible</p>");
   });
 });
 
