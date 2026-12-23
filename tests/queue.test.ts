@@ -15,9 +15,7 @@ const {
   const prismaMock = {
     webhookFailure: {
       updateMany: vi.fn(),
-      update: vi.fn(),
       findUnique: vi.fn(),
-      findUniqueOrThrow: vi.fn(),
       findMany: vi.fn(),
       upsert: vi.fn(),
       deleteMany: vi.fn(),
@@ -387,7 +385,8 @@ describe("enqueueWebhookWork", () => {
     vi.clearAllMocks();
     prismaMock.webhookFailure.upsert.mockResolvedValue({});
     prismaMock.webhookFailure.updateMany.mockResolvedValue({ count: 0 });
-    prismaMock.webhookFailure.findUniqueOrThrow.mockResolvedValue({
+    prismaMock.webhookFailure.findUnique.mockReset();
+    prismaMock.webhookFailure.findUnique.mockResolvedValue({
       id: "row-1",
       status: WebhookFailureStatus.pending,
     });
@@ -444,13 +443,32 @@ describe("enqueueWebhookWork", () => {
     });
   });
 
-  it("falls back to update on a unique-key race", async () => {
+  it("upserts again on a unique-key race", async () => {
     const race = Object.assign(new Error("unique"), { code: "P2002" });
     prismaMock.webhookFailure.upsert.mockRejectedValueOnce(race);
-    prismaMock.webhookFailure.update.mockResolvedValue({});
 
-    await enqueueWebhookWork(work);
-    expect(prismaMock.webhookFailure.update).toHaveBeenCalled();
+    await expect(enqueueWebhookWork(work)).resolves.toMatchObject({ id: "row-1" });
+    expect(prismaMock.webhookFailure.upsert).toHaveBeenCalledTimes(2);
+  });
+
+  it("saves the row again when another instance deletes it mid-enqueue", async () => {
+    prismaMock.webhookFailure.findUnique.mockResolvedValueOnce(null);
+
+    await expect(tryEnqueueWebhookWork(work)).resolves.toMatchObject({
+      row: { id: "row-1" },
+      error: null,
+    });
+    expect(prismaMock.webhookFailure.upsert).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports an error after three lost rows so Pub/Sub retries", async () => {
+    prismaMock.webhookFailure.findUnique.mockResolvedValue(null);
+
+    await expect(tryEnqueueWebhookWork(work)).resolves.toMatchObject({
+      row: null,
+      error: expect.stringContaining("deleted by another instance"),
+    });
+    expect(prismaMock.webhookFailure.upsert).toHaveBeenCalledTimes(3);
   });
 
   it("rethrows unexpected upsert errors", async () => {

@@ -27,7 +27,7 @@ Shop event
               → 200 ack or 500 retry
 ```
 
-If enqueue fails, the worker returns **500** and does **not** run the handler. If another instance already claimed the row, it returns **500** (`busy`) so Pub/Sub retries after the first instance finishes. A `processing` row whose `lastAttemptAt` is older than 90 seconds is treated as abandoned; the next delivery (or Redrive) can claim it. SIGTERM releases the claim so a retry does not wait out the lease.
+If enqueue fails, the worker returns **500** and does **not** run the handler. If another instance finishes the same product or order and deletes the row while this one is saving it, enqueue saves it again (three tries) instead of failing. If another instance already claimed the row, it returns **500** (`busy`) so Pub/Sub retries after the first instance finishes. A `processing` row whose `lastAttemptAt` is older than 90 seconds is treated as abandoned; the next delivery (or Redrive) can claim it. SIGTERM releases the claim so a retry does not wait out the lease.
 
 Both topics push to the same service. Example URL (may change on recreate):
 
