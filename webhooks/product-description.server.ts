@@ -8,9 +8,6 @@ import { log } from "./log.server";
  */
 const DETAILS_MARKER = '<div id="record-loft-details">';
 
-/** Block opener written before the id existed; still replaced on sync. */
-const LEGACY_HIDDEN_MARKER = '<div style="display: none !important;">';
-
 /** Metafields to include in the record details block (order preserved). */
 export const DESCRIPTION_METAFIELDS = [
   { namespace: "vinyl", key: "artist", label: "Artist" },
@@ -252,14 +249,11 @@ export function selectedMetafieldsFromAll(
   return fields;
 }
 
-/** Drop the details block (current or legacy) and everything after it. */
+/** Drop the details block and everything after it. */
 export function stripRecordDetailsBlock(descriptionHtml: string): string {
-  let html = descriptionHtml ?? "";
-  for (const marker of [DETAILS_MARKER, LEGACY_HIDDEN_MARKER]) {
-    const index = html.indexOf(marker);
-    if (index !== -1) html = html.slice(0, index);
-  }
-  return html.trim();
+  const html = descriptionHtml ?? "";
+  const index = html.indexOf(DETAILS_MARKER);
+  return (index === -1 ? html : html.slice(0, index)).trim();
 }
 
 function escapeHtml(text: string): string {
